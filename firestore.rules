@@ -1,0 +1,546 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'adelabdo1990y@gmail.com';
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isVerified() && (
+        isBootstrappedAdmin() ||
+        (userDocExists() && userDoc().isActive == true)
+      );
+    }
+
+    function hasRole(roles) {
+      return isActiveUser() && (
+        (isBootstrappedAdmin() && ('super_admin' in roles || 'admin' in roles)) ||
+        (userDocExists() && userDoc().role in roles)
+      );
+    }
+
+    function isSuperAdmin() {
+      return isActiveUser() && (
+        isBootstrappedAdmin() ||
+        (userDocExists() && userDoc().role == 'super_admin')
+      );
+    }
+
+    function isAdmin() {
+      return hasRole(['super_admin', 'admin']);
+    }
+
+    function isAttendanceStaff() {
+      return hasRole(['super_admin', 'admin', 'attendance_manager', 'supervisor']);
+    }
+
+    function isDivisionViewer() {
+      return hasRole(['super_admin', 'admin', 'attendance_manager', 'supervisor', 'reports_viewer']);
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // ---------------------------------------------------------
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'jobNumber', 'role', 'departmentId', 'siteId', 'isActive', 'lastLoginAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['super_admin', 'admin', 'attendance_manager', 'supervisor', 'employee', 'reports_viewer']
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('jobNumber' in data) || (data.jobNumber is string && data.jobNumber.size() <= 40 && data.jobNumber.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('departmentId' in data) || (data.departmentId is string && data.departmentId.size() <= 128))
+        && (!('siteId' in data) || (data.siteId is string && data.siteId.size() <= 128))
+        && (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 40));
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['code', 'name', 'sections', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'sections', 'commanderName', 'isActive', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.sections is list && data.sections.size() <= 30
+        && (data.sections.size() == 0 || (data.sections[0] is string && data.sections[0].size() <= 100))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('commanderName' in data) || (data.commanderName is string && data.commanderName.size() <= 120));
+    }
+
+    function isValidSite(data) {
+      return data.keys().hasAll(['code', 'name', 'departmentId', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'departmentId', 'location', 'isActive', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isValidId(data.departmentId)
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('location' in data) || (data.location is string && data.location.size() <= 160));
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['jobNumber', 'fullName', 'departmentId', 'section', 'siteId', 'employmentStatus', 'hireDate', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['jobNumber', 'fullName', 'rank', 'departmentId', 'section', 'siteId', 'employmentStatus', 'phone', 'email', 'hireDate', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.jobNumber is string && data.jobNumber.size() >= 2 && data.jobNumber.size() <= 40 && data.jobNumber.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 140
+        && isValidId(data.departmentId)
+        && data.section is string && data.section.size() >= 1 && data.section.size() <= 100
+        && isValidId(data.siteId)
+        && data.employmentStatus in ['active', 'inactive', 'transferred', 'suspended']
+        && isValidDateString(data.hireDate)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('rank' in data) || (data.rank is string && data.rank.size() <= 60))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160));
+    }
+
+    function isValidAttendanceSession(data) {
+      return data.keys().hasAll(['date', 'shift', 'departmentId', 'siteId', 'status', 'totalCount', 'presentCount', 'absentCount', 'lateCount', 'leaveCount', 'missionCount', 'suspendedCount', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['date', 'shift', 'departmentId', 'siteId', 'status', 'totalCount', 'presentCount', 'absentCount', 'lateCount', 'leaveCount', 'missionCount', 'suspendedCount', 'createdBy', 'createdByName', 'approvedBy', 'approvedByName', 'approvedAt', 'revokedBy', 'revokedReason', 'createdAt', 'updatedAt'])
+        && isValidDateString(data.date)
+        && data.shift in ['morning', 'evening', 'night']
+        && isValidId(data.departmentId)
+        && isValidId(data.siteId)
+        && data.status in ['draft', 'approved', 'revoked']
+        && data.totalCount is number && data.totalCount >= 0
+        && data.presentCount is number && data.presentCount >= 0
+        && data.absentCount is number && data.absentCount >= 0
+        && data.lateCount is number && data.lateCount >= 0
+        && data.leaveCount is number && data.leaveCount >= 0
+        && data.missionCount is number && data.missionCount >= 0
+        && data.suspendedCount is number && data.suspendedCount >= 0
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128))
+        && (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 120))
+        && (!('approvedAt' in data) || (data.approvedAt is string && data.approvedAt.size() <= 40))
+        && (!('revokedBy' in data) || (data.revokedBy is string && data.revokedBy.size() <= 128))
+        && (!('revokedReason' in data) || (data.revokedReason is string && data.revokedReason.size() <= 240));
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll(['idempotencyUuid', 'sessionId', 'employeeId', 'jobNumber', 'employeeName', 'departmentId', 'siteId', 'date', 'shift', 'status', 'networkType', 'recordedBy', 'recordedByName', 'clientRecordedAt', 'syncSource', 'isApproved', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['idempotencyUuid', 'sessionId', 'employeeId', 'jobNumber', 'employeeName', 'departmentId', 'siteId', 'date', 'shift', 'status', 'notes', 'networkPointId', 'networkType', 'recordedBy', 'recordedByName', 'clientRecordedAt', 'syncedAt', 'syncSource', 'isApproved', 'createdAt', 'updatedAt'])
+        && data.idempotencyUuid is string && data.idempotencyUuid.size() >= 8 && data.idempotencyUuid.size() <= 64 && data.idempotencyUuid.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.sessionId)
+        && isValidId(data.employeeId)
+        && data.jobNumber is string && data.jobNumber.size() >= 1 && data.jobNumber.size() <= 40 && data.jobNumber.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 140
+        && isValidId(data.departmentId)
+        && isValidId(data.siteId)
+        && isValidDateString(data.date)
+        && data.shift in ['morning', 'evening', 'night']
+        && data.status in ['present', 'absent', 'late', 'leave', 'official_mission', 'suspended']
+        && data.networkType in ['wifi', 'ethernet_lan', 'lan_gateway', 'offline_cache']
+        && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 128
+        && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 120
+        && data.clientRecordedAt is string && data.clientRecordedAt.size() <= 40
+        && data.syncSource in ['web', 'android', 'lan_gateway']
+        && data.isApproved is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && (!('networkPointId' in data) || (data.networkPointId is string && data.networkPointId.size() <= 128))
+        && (!('syncedAt' in data) || (data.syncedAt is string && data.syncedAt.size() <= 40));
+    }
+
+    function isValidNetworkPoint(data) {
+      return data.keys().hasAll(['name', 'connectionType', 'identifier', 'siteId', 'isAllowed', 'requireServerAuth', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'connectionType', 'identifier', 'gatewayEndpoint', 'siteId', 'isAllowed', 'requireServerAuth', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.connectionType in ['wifi', 'ethernet_lan', 'lan_gateway']
+        && data.identifier is string && data.identifier.size() >= 2 && data.identifier.size() <= 120
+        && isValidId(data.siteId)
+        && data.isAllowed is bool
+        && data.requireServerAuth is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('gatewayEndpoint' in data) || (data.gatewayEndpoint is string && data.gatewayEndpoint.size() <= 200));
+    }
+
+    function isValidSyncQueueItem(data) {
+      return data.keys().hasAll(['uuid', 'operationType', 'targetDocId', 'deviceLabel', 'userId', 'userName', 'status', 'clientTimestamp', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uuid', 'operationType', 'targetDocId', 'deviceLabel', 'userId', 'userName', 'status', 'conflictReason', 'payloadSummary', 'clientTimestamp', 'syncedTimestamp', 'createdAt', 'updatedAt'])
+        && data.uuid is string && data.uuid.size() >= 8 && data.uuid.size() <= 64 && data.uuid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.operationType in ['attendance_record', 'attendance_session']
+        && isValidId(data.targetDocId)
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 80
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.status in ['pending', 'synced', 'failed', 'conflict', 'resolved']
+        && data.clientTimestamp is string && data.clientTimestamp.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('conflictReason' in data) || (data.conflictReason is string && data.conflictReason.size() <= 300))
+        && (!('payloadSummary' in data) || (data.payloadSummary is string && data.payloadSummary.size() <= 400))
+        && (!('syncedTimestamp' in data) || (data.syncedTimestamp is string && data.syncedTimestamp.size() <= 40));
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['action', 'category', 'actorId', 'actorName', 'actorRole', 'details', 'severity', 'createdAt'])
+        && data.keys().hasOnly(['action', 'category', 'actorId', 'actorName', 'actorRole', 'targetPath', 'details', 'severity', 'createdAt'])
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.category in ['attendance', 'personnel', 'auth', 'network', 'sync', 'security', 'settings']
+        && data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 32
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 500
+        && data.severity in ['info', 'warning', 'critical']
+        && data.createdAt is timestamp
+        && (!('targetPath' in data) || (data.targetPath is string && data.targetPath.size() <= 180));
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['type', 'title', 'message', 'severity', 'isRead', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['type', 'title', 'message', 'severity', 'isRead', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.type in ['session_completed', 'absence_alert', 'sync_delay', 'connection_failure', 'session_approved', 'record_modified', 'security_alert']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 400
+        && data.severity in ['info', 'warning', 'critical']
+        && data.isRead is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSystemSettings(data) {
+      return data.keys().hasAll(['divisionName', 'morningStart', 'morningEnd', 'eveningStart', 'eveningEnd', 'nightStart', 'nightEnd', 'enforceAuthorizedNetwork', 'allowOfflineQueue', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['divisionName', 'morningStart', 'morningEnd', 'eveningStart', 'eveningEnd', 'nightStart', 'nightEnd', 'enforceAuthorizedNetwork', 'allowOfflineQueue', 'lastBackupAt', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.divisionName is string && data.divisionName.size() >= 2 && data.divisionName.size() <= 160
+        && data.morningStart is string && data.morningStart.size() <= 10
+        && data.morningEnd is string && data.morningEnd.size() <= 10
+        && data.eveningStart is string && data.eveningStart.size() <= 10
+        && data.eveningEnd is string && data.eveningEnd.size() <= 10
+        && data.nightStart is string && data.nightStart.size() <= 10
+        && data.nightEnd is string && data.nightEnd.size() <= 10
+        && data.enforceAuthorizedNetwork is bool
+        && data.allowOfflineQueue is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('lastBackupAt' in data) || (data.lastBackupAt is string && data.lastBackupAt.size() <= 40));
+    }
+
+    // ---------------------------------------------------------
+    // Collection Security Rules
+    // ---------------------------------------------------------
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isVerified() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isValidUserAccount(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && isOwner(userId) && incoming().role == 'super_admin' && incoming().isActive == true) ||
+          (isOwner(userId) && incoming().role == 'employee' && incoming().isActive == true && incoming().email == request.auth.token.email) ||
+          isAdmin()
+        );
+
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'jobNumber', 'role', 'departmentId', 'siteId', 'isActive', 'lastLoginAt', 'updatedAt'])) ||
+          (isOwner(userId) && isActiveUser() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'lastLoginAt', 'updatedAt']) && incoming().role == existing().role && incoming().isActive == existing().isActive)
+        );
+
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    match /departments/{departmentId} {
+      allow get: if isValidId(departmentId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(departmentId)
+        && isAdmin()
+        && isValidDepartment(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(departmentId)
+        && isAdmin()
+        && isValidDepartment(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'sections', 'commanderName', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(departmentId) && isSuperAdmin();
+    }
+
+    match /sites/{siteId} {
+      allow get: if isValidId(siteId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(siteId)
+        && isAdmin()
+        && isValidSite(incoming())
+        && exists(/databases/$(database)/documents/departments/$(incoming().departmentId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(siteId)
+        && isAdmin()
+        && isValidSite(incoming())
+        && exists(/databases/$(database)/documents/departments/$(incoming().departmentId))
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'departmentId', 'location', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(siteId) && isSuperAdmin();
+    }
+
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && (
+        isDivisionViewer() ||
+        (isActiveUser() && resource.data.email == request.auth.token.email)
+      );
+      allow list: if isDivisionViewer() || (isActiveUser() && resource.data.email == request.auth.token.email);
+
+      allow create: if isValidId(employeeId)
+        && isAdmin()
+        && isValidEmployee(incoming())
+        && incoming().createdBy == request.auth.uid
+        && exists(/databases/$(database)/documents/departments/$(incoming().departmentId))
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(employeeId)
+        && isAdmin()
+        && isValidEmployee(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/departments/$(incoming().departmentId))
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['jobNumber', 'fullName', 'rank', 'departmentId', 'section', 'siteId', 'employmentStatus', 'phone', 'email', 'hireDate', 'updatedAt']);
+
+      allow delete: if isValidId(employeeId) && isSuperAdmin();
+    }
+
+    match /attendance_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isDivisionViewer();
+      allow list: if isDivisionViewer();
+
+      allow create: if isValidId(sessionId)
+        && isAttendanceStaff()
+        && isValidAttendanceSession(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().status == 'draft'
+        && exists(/databases/$(database)/documents/departments/$(incoming().departmentId))
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(sessionId)
+        && isAttendanceStaff()
+        && isValidAttendanceSession(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().date == existing().date
+        && incoming().shift == existing().shift
+        && incoming().departmentId == existing().departmentId
+        && incoming().siteId == existing().siteId
+        && incoming().updatedAt == request.time
+        && (
+          (existing().status != 'approved' && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['totalCount', 'presentCount', 'absentCount', 'lateCount', 'leaveCount', 'missionCount', 'suspendedCount', 'updatedAt'])) ||
+          (existing().status != 'approved' && incoming().status == 'approved' && hasRole(['super_admin', 'admin', 'attendance_manager']) && incoming().approvedBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedByName', 'approvedAt', 'totalCount', 'presentCount', 'absentCount', 'lateCount', 'leaveCount', 'missionCount', 'suspendedCount', 'updatedAt'])) ||
+          (existing().status == 'approved' && incoming().status == 'revoked' && isAdmin() && incoming().revokedBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedBy', 'revokedReason', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(sessionId) && isSuperAdmin();
+    }
+
+    match /attendance_records/{recordId} {
+      allow get: if isValidId(recordId) && (
+        isDivisionViewer() ||
+        (isActiveUser() && userDocExists() && resource.data.jobNumber == userDoc().jobNumber)
+      );
+      allow list: if isDivisionViewer() || (
+        isActiveUser() && userDocExists() && resource.data.jobNumber == userDoc().jobNumber
+      );
+
+      allow create: if isValidId(recordId)
+        && isAttendanceStaff()
+        && isValidAttendanceRecord(incoming())
+        && incoming().recordedBy == request.auth.uid
+        && incoming().isApproved == false
+        && exists(/databases/$(database)/documents/employees/$(incoming().employeeId))
+        && exists(/databases/$(database)/documents/departments/$(incoming().departmentId))
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(recordId)
+        && isAttendanceStaff()
+        && isValidAttendanceRecord(incoming())
+        && incoming().idempotencyUuid == existing().idempotencyUuid
+        && incoming().employeeId == existing().employeeId
+        && incoming().date == existing().date
+        && incoming().shift == existing().shift
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().isApproved == false && incoming().isApproved == false && incoming().recordedBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'networkPointId', 'networkType', 'recordedBy', 'recordedByName', 'clientRecordedAt', 'syncedAt', 'syncSource', 'updatedAt'])) ||
+          (existing().isApproved == false && incoming().isApproved == true && hasRole(['super_admin', 'admin', 'attendance_manager']) && incoming().diff(existing()).affectedKeys().hasOnly(['isApproved', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'isApproved', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(recordId) && isSuperAdmin();
+    }
+
+    match /network_points/{networkId} {
+      allow get: if isValidId(networkId) && isDivisionViewer();
+      allow list: if isDivisionViewer();
+      allow create: if isValidId(networkId)
+        && isAdmin()
+        && isValidNetworkPoint(incoming())
+        && incoming().createdBy == request.auth.uid
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(networkId)
+        && isAdmin()
+        && isValidNetworkPoint(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'connectionType', 'identifier', 'gatewayEndpoint', 'siteId', 'isAllowed', 'requireServerAuth', 'updatedAt']);
+      allow delete: if isValidId(networkId) && isAdmin();
+    }
+
+    match /sync_queue/{queueId} {
+      allow get: if isValidId(queueId) && (
+        isAdmin() ||
+        isDivisionViewer() ||
+        (isActiveUser() && resource.data.userId == request.auth.uid)
+      );
+      allow list: if isDivisionViewer() || (isActiveUser() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(queueId)
+        && isAttendanceStaff()
+        && isValidSyncQueueItem(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(queueId)
+        && isValidSyncQueueItem(incoming())
+        && incoming().uuid == existing().uuid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'conflictReason', 'syncedTimestamp', 'updatedAt'])) ||
+          (isAttendanceStaff() && existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'conflictReason', 'syncedTimestamp', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(queueId) && isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isDivisionViewer();
+      allow list: if isDivisionViewer();
+      allow create: if isValidId(logId)
+        && isActiveUser()
+        && isValidAuditLog(incoming())
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isDivisionViewer();
+      allow list: if isDivisionViewer();
+      allow create: if isValidId(notificationId)
+        && isActiveUser()
+        && isValidNotification(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(notificationId)
+        && isDivisionViewer()
+        && isValidNotification(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'updatedAt']);
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    match /system_settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidSystemSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isAdmin()
+        && isValidSystemSettings(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['divisionName', 'morningStart', 'morningEnd', 'eveningStart', 'eveningEnd', 'nightStart', 'nightEnd', 'enforceAuthorizedNetwork', 'allowOfflineQueue', 'lastBackupAt', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user profile and RBAC role assignment linked to employee job number.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "jobNumber": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin", "attendance_manager", "supervisor", "employee", "reports_viewer"],
+          "maxLength": 32
+        },
+        "departmentId": { "type": "string", "maxLength": 128 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "lastLoginAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "isActive", "createdAt", "updatedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Organizational department and its constituent sections.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "sections": { "type": "array" },
+        "commanderName": { "type": "string", "maxLength": 120 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "sections", "isActive", "createdAt", "updatedAt"]
+    },
+    "Site": {
+      "title": "Site",
+      "description": "Operational or administrative site belonging to the Third Division.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "location": { "type": "string", "maxLength": 160 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "departmentId", "isActive", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Personnel record for Third Division members.",
+      "type": "object",
+      "properties": {
+        "jobNumber": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "rank": { "type": "string", "maxLength": 60 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "section": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employmentStatus": { "type": "string", "enum": ["active", "inactive", "transferred", "suspended"], "maxLength": 24 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "hireDate": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["jobNumber", "fullName", "departmentId", "section", "siteId", "employmentStatus", "hireDate", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AttendanceSession": {
+      "title": "AttendanceSession",
+      "description": "Daily shift attendance session header and approval workflow state.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "shift": { "type": "string", "enum": ["morning", "evening", "night"], "maxLength": 16 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["draft", "approved", "revoked"], "maxLength": 16 },
+        "totalCount": { "type": "number" },
+        "presentCount": { "type": "number" },
+        "absentCount": { "type": "number" },
+        "lateCount": { "type": "number" },
+        "leaveCount": { "type": "number" },
+        "missionCount": { "type": "number" },
+        "suspendedCount": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 120 },
+        "approvedAt": { "type": "string", "maxLength": 40 },
+        "revokedBy": { "type": "string", "maxLength": 128 },
+        "revokedReason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "shift", "departmentId", "siteId", "status", "totalCount", "presentCount", "absentCount", "lateCount", "leaveCount", "missionCount", "suspendedCount", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Individual shift attendance entry with UUID deduplication and offline sync metadata.",
+      "type": "object",
+      "properties": {
+        "idempotencyUuid": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobNumber": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "shift": { "type": "string", "enum": ["morning", "evening", "night"], "maxLength": 16 },
+        "status": { "type": "string", "enum": ["present", "absent", "late", "leave", "official_mission", "suspended"], "maxLength": 24 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "networkPointId": { "type": "string", "maxLength": 128 },
+        "networkType": { "type": "string", "enum": ["wifi", "ethernet_lan", "lan_gateway", "offline_cache"], "maxLength": 24 },
+        "recordedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "clientRecordedAt": { "type": "string", "maxLength": 40 },
+        "syncedAt": { "type": "string", "maxLength": 40 },
+        "syncSource": { "type": "string", "enum": ["web", "android", "lan_gateway"], "maxLength": 24 },
+        "isApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["idempotencyUuid", "sessionId", "employeeId", "jobNumber", "employeeName", "departmentId", "siteId", "date", "shift", "status", "networkType", "recordedBy", "recordedByName", "clientRecordedAt", "syncSource", "isApproved", "createdAt", "updatedAt"]
+    },
+    "NetworkPoint": {
+      "title": "NetworkPoint",
+      "description": "Authorized Wi-Fi, Ethernet LAN, or Local LAN Gateway access point.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "connectionType": { "type": "string", "enum": ["wifi", "ethernet_lan", "lan_gateway"], "maxLength": 24 },
+        "identifier": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "gatewayEndpoint": { "type": "string", "maxLength": 200 },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isAllowed": { "type": "boolean" },
+        "requireServerAuth": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "connectionType", "identifier", "siteId", "isAllowed", "requireServerAuth", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SyncQueueItem": {
+      "title": "SyncQueueItem",
+      "description": "Cloud-mirrored sync operations and conflict review queue.",
+      "type": "object",
+      "properties": {
+        "uuid": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "operationType": { "type": "string", "enum": ["attendance_record", "attendance_session"], "maxLength": 32 },
+        "targetDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "synced", "failed", "conflict", "resolved"], "maxLength": 24 },
+        "conflictReason": { "type": "string", "maxLength": 300 },
+        "payloadSummary": { "type": "string", "maxLength": 400 },
+        "clientTimestamp": { "type": "string", "maxLength": 40 },
+        "syncedTimestamp": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uuid", "operationType", "targetDocId", "deviceLabel", "userId", "userName", "status", "clientTimestamp", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational and security audit trail.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["attendance", "personnel", "auth", "network", "sync", "security", "settings"], "maxLength": 24 },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "targetPath": { "type": "string", "maxLength": 180 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"], "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "category", "actorId", "actorName", "actorRole", "details", "severity", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Operational notifications for attendance completion, absences, sync delays, and security alerts.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["session_completed", "absence_alert", "sync_delay", "connection_failure", "session_approved", "record_modified", "security_alert"], "maxLength": 32 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"], "maxLength": 16 },
+        "isRead": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "message", "severity", "isRead", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Global attendance schedules, network policy, and backup configuration.",
+      "type": "object",
+      "properties": {
+        "divisionName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "morningStart": { "type": "string", "maxLength": 10 },
+        "morningEnd": { "type": "string", "maxLength": 10 },
+        "eveningStart": { "type": "string", "maxLength": 10 },
+        "eveningEnd": { "type": "string", "maxLength": 10 },
+        "nightStart": { "type": "string", "maxLength": 10 },
+        "nightEnd": { "type": "string", "maxLength": 10 },
+        "enforceAuthorizedNetwork": { "type": "boolean" },
+        "allowOfflineQueue": { "type": "boolean" },
+        "lastBackupAt": { "type": "string", "maxLength": 40 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["divisionName", "morningStart", "morningEnd", "eveningStart", "eveningEnd", "nightStart", "nightEnd", "enforceAuthorizedNetwork", "allowOfflineQueue", "updatedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User account profiles and RBAC roles (PII restricted to owner and admins)."
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Third Division departments and sub-sections."
+    },
+    "/sites/{siteId}": {
+      "schema": { "$ref": "#/entities/Site" },
+      "description": "Operational and administrative division sites."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Personnel roster with job numbers, assignments, and contact metadata."
+    },
+    "/attendance_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AttendanceSession" },
+      "description": "Shift attendance sessions and approval states."
+    },
+    "/attendance_records/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Deterministic per-employee per-shift attendance records preventing duplicates."
+    },
+    "/network_points/{networkId}": {
+      "schema": { "$ref": "#/entities/NetworkPoint" },
+      "description": "Authorized Wi-Fi, Ethernet LAN, and Local LAN Gateway points."
+    },
+    "/sync_queue/{queueId}": {
+      "schema": { "$ref": "#/entities/SyncQueueItem" },
+      "description": "Synchronization status and conflict review records."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable audit log trail."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "System alerts and operational notifications."
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "System-wide shift timings and security/network policy settings."
+    }
+  }
+}

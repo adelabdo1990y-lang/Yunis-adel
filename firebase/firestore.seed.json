@@ -1,0 +1,23 @@
+{
+  "metadata": {
+    "description": "Development/staging seed template for Third Division Daily Attendance System (100 employees distributed across 5 departments and 6 sites). Never auto-loaded into production.",
+    "totalEmployees": 100
+  },
+  "departments": [
+    { "id": "dept_ops", "code": "OPS-01", "name": "إدارة العمليات والطوارئ", "sections": ["غرفة العمليات", "التدخل السريع", "المناوبات الميدانية"], "commanderName": "العقيد ناصر الحمادي", "isActive": true },
+    { "id": "dept_sec", "code": "SEC-02", "name": "إدارة الأمن والحماية", "sections": ["أمن المنشآت", "الدوريات", "التفتيش"], "commanderName": "المقدم صالح المقطري", "isActive": true },
+    { "id": "dept_hr", "code": "HR-03", "name": "إدارة شؤون الأفراد", "sections": ["السجلات والتجنيد", "التحضير والمتابعة", "الإجازات"], "commanderName": "الرائد خالد العواضي", "isActive": true },
+    { "id": "dept_log", "code": "LOG-04", "name": "إدارة الإمداد والتموين", "sections": ["النقل والآليات", "المخازن", "الاتصالات"], "commanderName": "الرائد علي الشميري", "isActive": true },
+    { "id": "dept_trn", "code": "TRN-05", "name": "إدارة التدريب والتأهيل", "sections": ["اللياقة الميدانية", "التدريب التخصصي"], "commanderName": "النقيب سامي الوصابي", "isActive": true }
+  ],
+  "sites": [
+    { "id": "site_hq", "code": "HQ-01", "name": "مقر قيادة الفرقة الثالثة", "departmentId": "dept_ops", "location": "المعسكر الرئيسي - الجناح الإداري", "isActive": true },
+    { "id": "site_north", "code": "NTH-02", "name": "نقطة القطاع الشمالي", "departmentId": "dept_sec", "location": "البوابة الشمالية", "isActive": true },
+    { "id": "site_south", "code": "STH-03", "name": "نقطة القطاع الجنوبي", "departmentId": "dept_sec", "location": "المحور الجنوبي", "isActive": true },
+    { "id": "site_log", "code": "LOG-04", "name": "معسكر الإمداد والآليات", "departmentId": "dept_log", "location": "المنطقة اللوجستية", "isActive": true },
+    { "id": "site_trn", "code": "TRN-05", "name": "ميدان التدريب الميداني", "departmentId": "dept_trn", "location": "الساحة الشرقية", "isActive": true },
+    { "id": "site_hr", "code": "HR-06", "name": "مجمع الشؤون الإدارية", "departmentId": "dept_hr", "location": "مبنى الأفراد", "isActive": true }
+  ],
+  "employeesSampleCount": 100,
+  "note": "Use scripts/generate-seed.ts or the Admin Seed Utility in Development Settings to expand all 100 employees cleanly."
+}

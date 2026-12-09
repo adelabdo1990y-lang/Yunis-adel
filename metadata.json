@@ -1,0 +1,6 @@
+{
+  "name": "Third Division Daily Attendance System",
+  "description": "نظام التحضير اليومي وإدارة شؤون الأفراد لقوات الطوارئ اليمنية – الفرقة الثالثة مع العمل دون إنترنت والمزامنة التلقائية وربط الشبكة المحلية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
